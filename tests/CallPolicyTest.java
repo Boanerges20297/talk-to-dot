@@ -35,6 +35,14 @@ public final class CallPolicyTest {
         check(CallPolicy.inDotTabSlot(470,1880,0,0,940,2048));
         check(!CallPolicy.inDotTabSlot(238,1880,0,0,940,2048));
         check(!CallPolicy.inDotTabSlot(470,195,0,0,940,2048));
-        System.out.println("32 verificações passaram.");
+        check(CallPolicy.confirmsDot(false,true,true));
+        check(!CallPolicy.confirmsDot(false,true,false));
+        check(!CallPolicy.confirmsDot(false,false,true));
+        check(CallPolicy.confirmsDot(true,false,false));
+        check(CallPolicy.uniqueHeaderPair(1,1,true));
+        check(!CallPolicy.uniqueHeaderPair(1,1,false));
+        check(!CallPolicy.uniqueHeaderPair(2,1,true));
+        check(!CallPolicy.uniqueHeaderPair(1,2,true));
+        System.out.println("40 verificações passaram.");
     }
 }

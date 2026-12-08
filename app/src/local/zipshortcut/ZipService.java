@@ -79,7 +79,7 @@ public class ZipService extends AccessibilityService {
             boolean sidebar = find(root,"Scheduled",true)!=null || find(root,"Agendadas",true)!=null || find(root,"Agendado",true)!=null || find(root,"Agendamentos",true)!=null || find(root,"Tarefas agendadas",true)!=null;
             boolean editableComposer=hasComposer(root);
             if(wantsCall && (!diagnosticCaptured || onDiagnosticFrame())) diagnose(root,editableComposer);
-            if (!sidebar && editableComposer) {
+            if (!sidebar && (editableComposer || hasDotIdentity(root))) {
                 long now=SystemClock.elapsedRealtime();
                 if (composerWindow!=root.getWindowId() || composerSeenAt==0) {
                     composerWindow=root.getWindowId(); composerSeenAt=now;
@@ -94,7 +94,7 @@ public class ZipService extends AccessibilityService {
                     stop();
                     AccessibilityNodeInfo current=getRootInActiveWindow();
                     AccessibilityNodeInfo button=current!=null && current.getWindowId()==root.getWindowId()
-                            && isCurrentChatGptWindow(current) && current.refresh() && hasComposer(current)
+                            && isCurrentChatGptWindow(current) && current.refresh() && hasDotIdentity(current)
                             ? uniqueCall(current) : null;
                     boolean actuated=!(button==null || !button.refresh()
                             || !isCurrentChatGptWindow(button)
@@ -174,7 +174,7 @@ public class ZipService extends AccessibilityService {
     private void saveReport(String value) {
         if(value.equals(report)) return;
         report=value;
-        getSharedPreferences("shortcut",0).edit().putString("report","Bingo 0.1.4 | "+value).apply();
+        getSharedPreferences("shortcut",0).edit().putString("report","Bingo 0.1.5 | "+value).apply();
     }
 
     private void diagnose(AccessibilityNodeInfo root,boolean editable) {
@@ -184,7 +184,8 @@ public class ZipService extends AccessibilityService {
         root.getBoundsInScreen(screen);
         Diagnostic data=new Diagnostic();
         inspect(root,screen,data,0);
-        saveReport("ChatGPT aberto | editor="+(editable ? "confirmado" : "não confirmado")
+        saveReport("ChatGPT aberto | identidade="+CallPolicy.confirmsDot(editable,data.composer,data.title)
+                +" | editor="+(editable ? "confirmado" : "não confirmado")
                 +" | rótulo do editor="+data.composer+" | título="+data.title
                 +" | topo direito="+data.nodes+" | clicáveis="+data.clicks
                 +" | rótulos de chamada="+data.callNames+" | botão elegível="+(uniqueCall(root)!=null));
@@ -260,16 +261,40 @@ public class ZipService extends AccessibilityService {
         return false;
     }
 
+    private boolean hasDotIdentity(AccessibilityNodeInfo root) {
+        if(hasComposer(root)) return true;
+        Rect screen=new Rect();
+        root.getBoundsInScreen(screen);
+        Diagnostic data=new Diagnostic();
+        inspect(root,screen,data,0);
+        return CallPolicy.confirmsDot(false,data.composer,data.title);
+    }
+
     private AccessibilityNodeInfo uniqueCall(AccessibilityNodeInfo root) {
         Rect screen=new Rect();
         root.getBoundsInScreen(screen);
         if(screen.isEmpty()) return null;
         java.util.LinkedHashSet<AccessibilityNodeInfo> named=new java.util.LinkedHashSet<>();
         java.util.LinkedHashSet<AccessibilityNodeInfo> controls=new java.util.LinkedHashSet<>();
+        java.util.LinkedHashSet<AccessibilityNodeInfo> clickable=new java.util.LinkedHashSet<>();
+        java.util.LinkedHashSet<AccessibilityNodeInfo> labels=new java.util.LinkedHashSet<>();
         boolean[] anchors=new boolean[2];
-        inspectHeader(root,screen,named,controls,anchors);
+        inspectHeader(root,screen,named,controls,clickable,labels,anchors);
         if(named.size()==1) return named.iterator().next();
         if(!named.isEmpty()) return null;
+        // The Compose label can be a sibling of the clickable button rather than its child.
+        if(labels.size()==1 && clickable.size()==1) {
+            AccessibilityNodeInfo control=clickable.iterator().next();
+            Rect a=new Rect(), b=new Rect();
+            labels.iterator().next().getBoundsInScreen(a);
+            control.getBoundsInScreen(b);
+            boolean aligned=Rect.intersects(a,b)
+                    || (Math.abs(a.centerX()-b.centerX())<=screen.width()/12
+                        && Math.abs(a.centerY()-b.centerY())<=screen.height()/25);
+            if(CallPolicy.uniqueHeaderPair(labels.size(),clickable.size(),aligned)) return control;
+            return null;
+        }
+        if(!labels.isEmpty()) return null;
         // Unlabelled handset: require both independent header anchors and exactly one
         // actionable node in the handset slot. Never synthesize a coordinate tap.
         return anchors[0] && anchors[1] && controls.size()==1 ? controls.iterator().next() : null;
@@ -277,6 +302,7 @@ public class ZipService extends AccessibilityService {
 
     private void inspectHeader(AccessibilityNodeInfo n,Rect screen,
             java.util.Set<AccessibilityNodeInfo> named,java.util.Set<AccessibilityNodeInfo> controls,
+            java.util.Set<AccessibilityNodeInfo> clickable,java.util.Set<AccessibilityNodeInfo> labels,
             boolean[] anchors) {
         if(n==null) return;
         Rect area=new Rect();
@@ -291,8 +317,12 @@ public class ZipService extends AccessibilityService {
             if(inCenter && (targetName.equals(t) || targetName.equals(d))) anchors[0]=true;
             if(left && (isMenu(t) || isMenu(d))) anchors[1]=true;
             if(right && area.width()<=screen.width()/4 && area.height()<=screen.height()/7) {
-                if(actionable(n) && !n.isLongClickable() && t.isEmpty() && d.isEmpty()) controls.add(n);
+                if(actionable(n)) {
+                    clickable.add(n);
+                    if(!n.isLongClickable() && t.isEmpty() && d.isEmpty()) controls.add(n);
+                }
                 if(CallPolicy.matchesCall(t,targetName) || CallPolicy.matchesCall(d,targetName)) {
+                    labels.add(n);
                     AccessibilityNodeInfo p=n;
                     for(int i=0;i<3 && p!=null;i++,p=p.getParent()) {
                         Rect hit=new Rect();
@@ -305,7 +335,7 @@ public class ZipService extends AccessibilityService {
                 }
             }
         }
-        for(int i=0;i<n.getChildCount();i++) inspectHeader(n.getChild(i),screen,named,controls,anchors);
+        for(int i=0;i<n.getChildCount();i++) inspectHeader(n.getChild(i),screen,named,controls,clickable,labels,anchors);
     }
 
     private boolean actionable(AccessibilityNodeInfo node) {

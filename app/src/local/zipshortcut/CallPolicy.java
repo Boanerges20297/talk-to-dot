@@ -12,6 +12,12 @@ final class CallPolicy {
                 || label.equals("Envie uma mensagem para "+dot) || label.equals("Enviar mensagem para "+dot) || label.equals("Mensagem para "+dot+"…")
                 || label.equals("Message "+dot+"…"));
     }
+    static boolean confirmsDot(boolean editableComposer,boolean composerLabel,boolean exactHeader) {
+        return editableComposer || (composerLabel && exactHeader);
+    }
+    static boolean uniqueHeaderPair(int names,int controls,boolean aligned) {
+        return names==1 && controls==1 && aligned;
+    }
     static boolean isDotTab(String s) {
         return s!=null && (s.equalsIgnoreCase("Dot") || s.equalsIgnoreCase("Dots")
                 || s.equalsIgnoreCase("Seu Dot") || s.equalsIgnoreCase("Your dot"));
