@@ -1,9 +1,8 @@
-package local.zipshortcut;
+package br.com.bingo.chamada;
 
 import android.accessibilityservice.AccessibilityService;
-import android.accessibilityservice.GestureDescription;
-import android.graphics.Path;
-import android.graphics.Rect;
+import android.app.KeyguardManager;
+import android.os.PowerManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -18,6 +17,7 @@ public class ZipService extends AccessibilityService {
     private static final long DOT_SETTLE_MS = 4000;
     final Handler handler = new Handler(Looper.getMainLooper());
     boolean running;
+    boolean wantsCall;
     long lastClick;
     long startedAt;
     long composerSeenAt;
@@ -28,8 +28,7 @@ public class ZipService extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         instance = this;
-        if (running) schedule(0);
-        else if (armed()) begin();
+
     }
     @Override public void onDestroy() { instance = null; handler.removeCallbacks(tick); super.onDestroy(); }
     @Override public void onInterrupt() {
@@ -38,13 +37,12 @@ public class ZipService extends AccessibilityService {
         android.util.Log.d("TalkToDot", "Feedback interrupted; navigation remains armed");
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
-        if (!running && armed()) begin();
-        else if (running) schedule(0);
+        if (running) schedule(0);
     }
-    boolean armed() { return getSharedPreferences("shortcut",0).getLong("armedUntil",0)>System.currentTimeMillis(); }
-    void begin() {
-        targetName = DotSettings.name(this);
-        startedAt = getSharedPreferences("shortcut",0).getLong("startedAtElapsed",SystemClock.elapsedRealtime());
+    void arm(boolean call,long started) {
+        targetName=DotSettings.name(this);
+        wantsCall=call;
+        startedAt=started;
         running=true; lastClick=0; lastAction=""; composerSeenAt=0; composerWindow=-1;
         android.util.Log.d("TalkToDot", "Navigation armed");
         schedule(0);
@@ -55,18 +53,20 @@ public class ZipService extends AccessibilityService {
     }
     void stop() {
         running=false; handler.removeCallbacks(tick);
-        getSharedPreferences("shortcut",0).edit().remove("armedUntil").remove("startedAtElapsed").apply();
+        wantsCall=false;
     }
     void step() {
-        if (!armed()) {
+        if (!running) return;
+        if (!getSystemService(PowerManager.class).isInteractive() || getSystemService(KeyguardManager.class).isKeyguardLocked()) { stop(); return; }
+        if (!CallPolicy.validRequest(startedAt,SystemClock.elapsedRealtime())) {
             android.util.Log.d("TalkToDot", "Navigation deadline expired");
-            if (running) Toast.makeText(this,"Could not select " + targetName + ". Open ChatGPT’s menu and check its name.",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"Não consegui abrir ou ligar para o Dot com segurança. Use o botão do telefone no ChatGPT.",Toast.LENGTH_LONG).show();
             stop(); return;
         }
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root != null && root.getPackageName()!=null && "com.openai.chatgpt".contentEquals(root.getPackageName()) && root.refresh()) {
-            boolean sidebar = find(root,"Scheduled",true)!=null;
-            if (!sidebar && find(root,"Message " + targetName,true)!=null) {
+            boolean sidebar = find(root,"Scheduled",true)!=null || find(root,"Agendadas",true)!=null || find(root,"Agendado",true)!=null;
+            if (!sidebar && hasComposer(root)) {
                 long now=SystemClock.elapsedRealtime();
                 if (composerWindow!=root.getWindowId() || composerSeenAt==0) {
                     composerWindow=root.getWindowId(); composerSeenAt=now;
@@ -74,7 +74,21 @@ public class ZipService extends AccessibilityService {
                 // Confirm the destination survived a screen update instead of accepting a stale tree.
                 if (now-composerSeenAt>=150) {
                     android.util.Log.d("TalkToDot", "Navigation completed in " + (now-startedAt) + " ms");
-                    stop(); return;
+                    if (!wantsCall) { stop(); return; }
+                    AccessibilityNodeInfo call=uniqueCall(root);
+                    if (call==null) { schedule(WATCHDOG_MS); return; }
+                    stop();
+                    AccessibilityNodeInfo current=getRootInActiveWindow();
+                    AccessibilityNodeInfo button=current!=null && current.getWindowId()==root.getWindowId()
+                            && isCurrentChatGptWindow(current) && current.refresh() && hasComposer(current)
+                            ? uniqueCall(current) : null;
+                    if (button==null || !button.equals(call) || !button.refresh()
+                            || !isCurrentChatGptWindow(button)
+                            || getSystemService(KeyguardManager.class).isKeyguardLocked()
+                            || !button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        Toast.makeText(this,"A chamada não foi iniciada. Use o botão do telefone no ChatGPT.",Toast.LENGTH_LONG).show();
+                    }
+                    return;
                 }
                 schedule(150-(now-composerSeenAt)); return;
             }
@@ -126,11 +140,33 @@ public class ZipService extends AccessibilityService {
                 lastClick=SystemClock.elapsedRealtime();
                 return true;
             }
-        Rect bounds=new Rect(); n.getBoundsInScreen(bounds);
-        if(bounds.isEmpty() || !isCurrentChatGptWindow(n))return false;
-        Path path=new Path();path.moveTo(bounds.centerX(),bounds.centerY());
-        boolean dispatched=dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(path,0,80)).build(),null,null);
-        if (dispatched) lastClick=SystemClock.elapsedRealtime();
-        return dispatched;
+        return false;
     }
+
+    private boolean hasComposer(AccessibilityNodeInfo n) {
+        if(n==null) return false;
+        if(n.isVisibleToUser() && n.isEditable() && (CallPolicy.matchesComposer(label(n.getHintText()),targetName)
+                || CallPolicy.matchesComposer(label(n.getContentDescription()),targetName)
+                || CallPolicy.matchesComposer(label(n.getText()),targetName))) return true;
+        for(int i=0;i<n.getChildCount();i++) if(hasComposer(n.getChild(i))) return true;
+        return false;
+    }
+
+    private AccessibilityNodeInfo uniqueCall(AccessibilityNodeInfo n) {
+        java.util.ArrayList<AccessibilityNodeInfo> matches=new java.util.ArrayList<>(2);
+        collectCalls(n,matches);
+        return matches.size()==1 ? matches.get(0) : null;
+    }
+
+    private void collectCalls(AccessibilityNodeInfo n,java.util.List<AccessibilityNodeInfo> matches) {
+        if(n==null || matches.size()>1) return;
+        if(n.isVisibleToUser() && n.isEnabled() && n.isClickable() && !n.isEditable()
+                && "android.widget.Button".contentEquals(label(n.getClassName()))
+                && "com.openai.chatgpt".contentEquals(label(n.getPackageName()))
+                && (CallPolicy.matchesCall(label(n.getContentDescription()),targetName)
+                    || CallPolicy.matchesCall(label(n.getText()),targetName))) matches.add(n);
+        for(int i=0;i<n.getChildCount();i++) collectCalls(n.getChild(i),matches);
+    }
+
+    private static String label(CharSequence s) { return s==null ? "" : s.toString(); }
 }

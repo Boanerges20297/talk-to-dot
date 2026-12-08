@@ -35,12 +35,12 @@ def start(pkg,component=None):
  else:adb('shell','am','start','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',pkg)
 
 def launcher_component():
- output=adb('shell','cmd','package','query-activities','--brief','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p','local.zipshortcut')
+ output=adb('shell','cmd','package','query-activities','--brief','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p','br.com.bingo.chamada')
  components=re.findall(r'^\s*(local\.zipshortcut/[A-Za-z0-9_.]+)\s*$',output,re.M)
  if len(components)!=1:raise RuntimeError('Expected one enabled Talk to Dot launcher icon')
  return components[0]
 
-def shortcut():start('local.zipshortcut',launcher_component())
+def shortcut():start('br.com.bingo.chamada',launcher_component())
 
 def prepare_tasks(label):
  start('com.openai.chatgpt','com.openai.chatgpt/.MainActivity')

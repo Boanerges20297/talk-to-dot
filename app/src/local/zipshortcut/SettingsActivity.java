@@ -1,4 +1,4 @@
-package local.zipshortcut;
+package br.com.bingo.chamada;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -56,7 +56,7 @@ public class SettingsActivity extends Activity {
         summaryText.setPadding(dp(16),0,0,0);
         previewName=text("",22,TEXT,true);
         summaryText.addView(previewName);
-        summaryText.addView(text("Talk to Dot",14,MUTED,false));
+        summaryText.addView(text("Bingo Chamada",14,MUTED,false));
         summary.addView(summaryText);
         content.addView(summary,spaced(dp(24)));
 
@@ -114,11 +114,11 @@ public class SettingsActivity extends Activity {
             }
         });
         content.addView(open,spaced(dp(8)));
-        Button reset=button("Reset name to zip",false);
+        Button reset=button("Restaurar nome Bingo",false);
         reset.setOnClickListener(v -> {
             name.setText(DotSettings.DEFAULT_NAME);
             DotSettings.save(this,DotSettings.DEFAULT_NAME);
-            Toast.makeText(this,"Default name restored: zip",Toast.LENGTH_SHORT).show();
+            Toast.makeText(this,"Nome padrão restaurado: Bingo",Toast.LENGTH_SHORT).show();
         });
         content.addView(reset,spaced(dp(8)));
         Button access=button("Open Accessibility settings",false);
@@ -149,7 +149,7 @@ public class SettingsActivity extends Activity {
     }
     private boolean saveChanges() {
         if (name.getText().toString().trim().isEmpty()) {
-            name.setError("Enter a Dot name, or reset the name to zip.");
+            name.setError("Enter a Dot name, or reset the name to Bingo.");
             name.requestFocus(); return false;
         }
         try {

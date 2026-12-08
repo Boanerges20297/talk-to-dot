@@ -1,0 +1,23 @@
+package br.com.bingo.chamada;
+
+public final class CallPolicyTest {
+    private static void check(boolean value) { if(!value) throw new AssertionError(); }
+    public static void main(String[] args) {
+        check(CallPolicy.validRequest(100,100));
+        check(CallPolicy.validRequest(100,30099));
+        check(!CallPolicy.validRequest(100,30100));
+        check(!CallPolicy.validRequest(100,99));
+        check(!CallPolicy.validRequest(-1,5));
+        check(CallPolicy.matchesComposer("Message Bingo","Bingo"));
+        check(CallPolicy.matchesComposer("Mensagem para Bingo","Bingo"));
+        check(!CallPolicy.matchesComposer("Message Bingo 2","Bingo"));
+        check(!CallPolicy.matchesComposer(null,"Bingo"));
+        check(CallPolicy.matchesCall("Ligar para Bingo","Bingo"));
+        check(CallPolicy.matchesCall("Iniciar chamada","Bingo"));
+        check(!CallPolicy.matchesCall("Start voice mode","Bingo"));
+        check(!CallPolicy.matchesCall("Call somebody else","Bingo"));
+        check(!CallPolicy.matchesCall("End call","Bingo"));
+        check(!CallPolicy.matchesCall(null,"Bingo"));
+        System.out.println("15 verificações passaram.");
+    }
+}

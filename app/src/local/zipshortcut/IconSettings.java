@@ -1,4 +1,4 @@
-package local.zipshortcut;
+package br.com.bingo.chamada;
 
 import android.content.ComponentName;
 import android.content.Context;

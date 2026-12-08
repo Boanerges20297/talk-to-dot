@@ -2,6 +2,6 @@
  <shortcut android:shortcutId="configure_dot" android:enabled="true"
   android:icon="@drawable/icon_frog" android:shortcutShortLabel="@string/configure_dot">
   <intent android:action="android.intent.action.VIEW"
-   android:targetPackage="local.zipshortcut" android:targetClass="local.zipshortcut.SettingsActivity" />
+   android:targetPackage="br.com.bingo.chamada" android:targetClass="br.com.bingo.chamada.SettingsActivity" />
  </shortcut>
 </shortcuts>
