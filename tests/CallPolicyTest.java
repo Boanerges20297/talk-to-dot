@@ -23,6 +23,12 @@ public final class CallPolicyTest {
         check(CallPolicy.matchesCall("Ligar para o Bingo","Bingo"));
         check(CallPolicy.matchesCall("Iniciar chamada de voz","Bingo"));
         check(!CallPolicy.matchesCall("Encerrar chamada de voz","Bingo"));
-        System.out.println("20 verificações passaram.");
+        check(CallPolicy.matchesCall("Call","Bingo"));
+        check(CallPolicy.inHeaderSlot(863,176,0,0,940,2048,true));
+        check(CallPolicy.inHeaderSlot(78,176,0,0,940,2048,false));
+        check(!CallPolicy.inHeaderSlot(843,1760,0,0,940,2048,true));
+        check(!CallPolicy.inHeaderSlot(471,270,0,0,940,2048,true));
+        check(!CallPolicy.inHeaderSlot(940,176,0,0,940,2048,true));
+        System.out.println("26 verificações passaram.");
     }
 }

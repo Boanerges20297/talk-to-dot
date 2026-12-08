@@ -2,6 +2,7 @@ package br.com.bingo.chamada;
 
 import android.accessibilityservice.AccessibilityService;
 import android.app.KeyguardManager;
+import android.graphics.Rect;
 import android.os.PowerManager;
 import android.os.Handler;
 import android.os.Looper;
@@ -87,7 +88,7 @@ public class ZipService extends AccessibilityService {
                     AccessibilityNodeInfo button=current!=null && current.getWindowId()==root.getWindowId()
                             && isCurrentChatGptWindow(current) && current.refresh() && hasComposer(current)
                             ? uniqueCall(current) : null;
-                    if (button==null || !button.equals(call) || !button.refresh()
+                    if (button==null || !button.refresh()
                             || !isCurrentChatGptWindow(button)
                             || getSystemService(KeyguardManager.class).isKeyguardLocked()
                             || !button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
@@ -157,20 +158,64 @@ public class ZipService extends AccessibilityService {
         return false;
     }
 
-    private AccessibilityNodeInfo uniqueCall(AccessibilityNodeInfo n) {
-        java.util.ArrayList<AccessibilityNodeInfo> matches=new java.util.ArrayList<>(2);
-        collectCalls(n,matches);
-        return matches.size()==1 ? matches.get(0) : null;
+    private AccessibilityNodeInfo uniqueCall(AccessibilityNodeInfo root) {
+        Rect screen=new Rect();
+        root.getBoundsInScreen(screen);
+        if(screen.isEmpty()) return null;
+        java.util.LinkedHashSet<AccessibilityNodeInfo> named=new java.util.LinkedHashSet<>();
+        java.util.LinkedHashSet<AccessibilityNodeInfo> controls=new java.util.LinkedHashSet<>();
+        boolean[] anchors=new boolean[2];
+        inspectHeader(root,screen,named,controls,anchors);
+        if(named.size()==1) return named.iterator().next();
+        if(!named.isEmpty()) return null;
+        // Unlabelled handset: require both independent header anchors and exactly one
+        // actionable node in the handset slot. Never synthesize a coordinate tap.
+        return anchors[0] && anchors[1] && controls.size()==1 ? controls.iterator().next() : null;
     }
 
-    private void collectCalls(AccessibilityNodeInfo n,java.util.List<AccessibilityNodeInfo> matches) {
-        if(n==null || matches.size()>1) return;
-        if(n.isVisibleToUser() && n.isEnabled() && n.isClickable() && !n.isEditable()
-                && "android.widget.Button".contentEquals(label(n.getClassName()))
-                && "com.openai.chatgpt".contentEquals(label(n.getPackageName()))
-                && (CallPolicy.matchesCall(label(n.getContentDescription()),targetName)
-                    || CallPolicy.matchesCall(label(n.getText()),targetName))) matches.add(n);
-        for(int i=0;i<n.getChildCount();i++) collectCalls(n.getChild(i),matches);
+    private void inspectHeader(AccessibilityNodeInfo n,Rect screen,
+            java.util.Set<AccessibilityNodeInfo> named,java.util.Set<AccessibilityNodeInfo> controls,
+            boolean[] anchors) {
+        if(n==null) return;
+        Rect area=new Rect();
+        n.getBoundsInScreen(area);
+        if(n.isVisibleToUser() && !area.isEmpty() && "com.openai.chatgpt".equals(label(n.getPackageName()))) {
+            int x=area.centerX(), y=area.centerY();
+            String t=label(n.getText()), d=label(n.getContentDescription());
+            boolean right=CallPolicy.inHeaderSlot(x,y,screen.left,screen.top,screen.width(),screen.height(),true);
+            boolean left=CallPolicy.inHeaderSlot(x,y,screen.left,screen.top,screen.width(),screen.height(),false);
+            boolean inHeader=y>=screen.top && y<screen.top+screen.height()/5;
+            boolean inCenter=inHeader && Math.abs(x-screen.centerX())<screen.width()/5;
+            if(inCenter && (targetName.equals(t) || targetName.equals(d))) anchors[0]=true;
+            if(left && (isMenu(t) || isMenu(d))) anchors[1]=true;
+            if(right && area.width()<=screen.width()/4 && area.height()<=screen.height()/7) {
+                if(actionable(n) && !n.isLongClickable() && t.isEmpty() && d.isEmpty()) controls.add(n);
+                if(CallPolicy.matchesCall(t,targetName) || CallPolicy.matchesCall(d,targetName)) {
+                    AccessibilityNodeInfo p=n;
+                    for(int i=0;i<3 && p!=null;i++,p=p.getParent()) {
+                        Rect hit=new Rect();
+                        p.getBoundsInScreen(hit);
+                        if(hit.isEmpty() || hit.width()>screen.width()/4 || hit.height()>screen.height()/7
+                                || !CallPolicy.inHeaderSlot(hit.centerX(),hit.centerY(),screen.left,screen.top,
+                                     screen.width(),screen.height(),true)) break;
+                        if(actionable(p)) { named.add(p); break; }
+                    }
+                }
+            }
+        }
+        for(int i=0;i<n.getChildCount();i++) inspectHeader(n.getChild(i),screen,named,controls,anchors);
+    }
+
+    private boolean actionable(AccessibilityNodeInfo node) {
+        return node.isVisibleToUser() && node.isEnabled() && !node.isEditable()
+                && node.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+                && "com.openai.chatgpt".equals(label(node.getPackageName()));
+    }
+
+    private static boolean isMenu(String s) {
+        return "Menu".equalsIgnoreCase(s) || "Abrir menu".equalsIgnoreCase(s)
+                || "Open menu".equalsIgnoreCase(s) || "Abrir barra lateral".equalsIgnoreCase(s)
+                || "Open sidebar".equalsIgnoreCase(s);
     }
 
     private static String label(CharSequence s) { return s==null ? "" : s.toString(); }
