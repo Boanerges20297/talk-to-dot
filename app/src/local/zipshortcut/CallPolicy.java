@@ -12,6 +12,14 @@ final class CallPolicy {
                 || label.equals("Envie uma mensagem para "+dot) || label.equals("Enviar mensagem para "+dot) || label.equals("Mensagem para "+dot+"…")
                 || label.equals("Message "+dot+"…"));
     }
+    static boolean isDotTab(String s) {
+        return s!=null && (s.equalsIgnoreCase("Dot") || s.equalsIgnoreCase("Dots")
+                || s.equalsIgnoreCase("Seu Dot") || s.equalsIgnoreCase("Your dot"));
+    }
+    static boolean inDotTabSlot(int x,int y,int left,int top,int width,int height) {
+        return width>0 && height>0 && x>=left+width*2/5 && x<=left+width*3/5
+                && y>=top+height*4/5 && y<top+height;
+    }
     static boolean inHeaderSlot(int x,int y,int left,int top,int width,int height,boolean right) {
         if(width<=0 || height<=0 || y<top || y>=top+height/5) return false;
         return right ? x>=left+width*4/5 && x<left+width : x>=left && x<left+width/5;

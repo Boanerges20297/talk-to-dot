@@ -22,7 +22,7 @@ key=build/bingo-test.keystore
 if [[ ! -f "$key" ]]; then
   keytool -genkeypair -keystore "$key" -storepass android -alias bingo-test -dname 'CN=Bingo Chamada Development' -keyalg RSA -keysize 2048 -validity 3650 >/dev/null
 fi
-"$S/apksigner" sign --ks "$key" --ks-pass pass:android --ks-key-alias bingo-test --out dist/Bingo_Chamada_0.1.2_teste.apk "$D/aligned.apk"
-"$S/apksigner" verify --verbose dist/Bingo_Chamada_0.1.2_teste.apk
-"$S/aapt2" dump badging dist/Bingo_Chamada_0.1.2_teste.apk | grep -E 'package:|sdkVersion|targetSdkVersion'
-sha256sum dist/Bingo_Chamada_0.1.2_teste.apk
+"$S/apksigner" sign --ks "$key" --ks-pass pass:android --ks-key-alias bingo-test --out dist/Bingo_Chamada_0.1.3_teste.apk "$D/aligned.apk"
+"$S/apksigner" verify --verbose dist/Bingo_Chamada_0.1.3_teste.apk
+"$S/aapt2" dump badging dist/Bingo_Chamada_0.1.3_teste.apk | grep -E 'package:|sdkVersion|targetSdkVersion'
+sha256sum dist/Bingo_Chamada_0.1.3_teste.apk

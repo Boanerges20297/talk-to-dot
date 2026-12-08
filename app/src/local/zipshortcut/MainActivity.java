@@ -5,6 +5,7 @@ import android.app.KeyguardManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.os.Bundle;
+import android.net.Uri;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.widget.Button;
@@ -65,7 +66,14 @@ public class MainActivity extends Activity {
         i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         ZipService service=ZipService.instance;
         try {
-            startActivity(i);
+            Intent dots=new Intent(Intent.ACTION_VIEW,Uri.parse("https://chatgpt.com/dots"))
+                    .addCategory(Intent.CATEGORY_BROWSABLE).setPackage("com.openai.chatgpt")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                startActivity(dots);
+            } catch(android.content.ActivityNotFoundException | SecurityException unsupported) {
+                startActivity(i);
+            }
             service.arm(call,SystemClock.elapsedRealtime());
             finish();
         } catch(android.content.ActivityNotFoundException | SecurityException e) {

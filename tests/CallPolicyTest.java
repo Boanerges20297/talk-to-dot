@@ -29,6 +29,12 @@ public final class CallPolicyTest {
         check(!CallPolicy.inHeaderSlot(843,1760,0,0,940,2048,true));
         check(!CallPolicy.inHeaderSlot(471,270,0,0,940,2048,true));
         check(!CallPolicy.inHeaderSlot(940,176,0,0,940,2048,true));
-        System.out.println("26 verificações passaram.");
+        check(CallPolicy.isDotTab("Dot"));
+        check(CallPolicy.isDotTab("Seu Dot"));
+        check(!CallPolicy.isDotTab("Conversa sobre Dots"));
+        check(CallPolicy.inDotTabSlot(470,1880,0,0,940,2048));
+        check(!CallPolicy.inDotTabSlot(238,1880,0,0,940,2048));
+        check(!CallPolicy.inDotTabSlot(470,195,0,0,940,2048));
+        System.out.println("32 verificações passaram.");
     }
 }

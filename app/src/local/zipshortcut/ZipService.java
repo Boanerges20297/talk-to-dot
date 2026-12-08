@@ -70,7 +70,7 @@ public class ZipService extends AccessibilityService {
         }
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root != null && root.getPackageName()!=null && "com.openai.chatgpt".contentEquals(root.getPackageName()) && root.refresh()) {
-            boolean sidebar = find(root,"Scheduled",true)!=null || find(root,"Agendadas",true)!=null || find(root,"Agendado",true)!=null;
+            boolean sidebar = find(root,"Scheduled",true)!=null || find(root,"Agendadas",true)!=null || find(root,"Agendado",true)!=null || find(root,"Agendamentos",true)!=null || find(root,"Tarefas agendadas",true)!=null;
             if (!sidebar && hasComposer(root)) {
                 long now=SystemClock.elapsedRealtime();
                 if (composerWindow!=root.getWindowId() || composerSeenAt==0) {
@@ -101,7 +101,7 @@ public class ZipService extends AccessibilityService {
             composerSeenAt=0; composerWindow=-1;
             // The old chat controls can remain visible while the selected Dot loads.
             // Do not reopen the menu during that transition; recover if it stalls.
-            if (!sidebar && "dot".equals(lastAction)
+            if (!sidebar && ("dot".equals(lastAction) || "dot-tab".equals(lastAction))
                     && SystemClock.elapsedRealtime()-lastClick<DOT_SETTLE_MS) {
                 schedule(WATCHDOG_MS); return;
             }
@@ -109,11 +109,18 @@ public class ZipService extends AccessibilityService {
             String action;
             if (sidebar) { target=find(root,targetName,true); action="dot"; }
             else {
-                target=find(root,"Menu",true); action="menu";
-                if (target==null) {
+                target="dot-tab".equals(lastAction) ? null : findDotTab(root); action="dot-tab";
+                if(target==null) {
+                    action="menu";
+                    for(String name:new String[]{"Menu","Abrir menu","Open menu","Abrir barra lateral","Open sidebar","Barra lateral"}) {
+                        target=find(root,name,true);
+                        if(target!=null) break;
+                    }
+                }
+                if(target==null) {
                     action="up";
                     target=find(root,"Navegar para cima",true);
-                    if (target==null) target=find(root,"Navigate up",true);
+                    if(target==null) target=find(root,"Navigate up",true);
                 }
             }
             long sinceClick=SystemClock.elapsedRealtime()-lastClick;
@@ -147,6 +154,33 @@ public class ZipService extends AccessibilityService {
                 return true;
             }
         return false;
+    }
+
+    private AccessibilityNodeInfo findDotTab(AccessibilityNodeInfo root) {
+        Rect bounds=new Rect();
+        root.getBoundsInScreen(bounds);
+        java.util.LinkedHashSet<AccessibilityNodeInfo> matches=new java.util.LinkedHashSet<>();
+        collectDotTab(root,bounds,matches);
+        return matches.size()==1 ? matches.iterator().next() : null;
+    }
+
+    private void collectDotTab(AccessibilityNodeInfo node,Rect screen,java.util.Set<AccessibilityNodeInfo> matches) {
+        if(node==null || matches.size()>1) return;
+        Rect area=new Rect();
+        node.getBoundsInScreen(area);
+        if(node.isVisibleToUser() && !area.isEmpty()
+                && CallPolicy.inDotTabSlot(area.centerX(),area.centerY(),screen.left,screen.top,screen.width(),screen.height())
+                && (CallPolicy.isDotTab(label(node.getText())) || CallPolicy.isDotTab(label(node.getContentDescription())))) {
+            AccessibilityNodeInfo p=node;
+            for(int i=0;i<3 && p!=null;i++,p=p.getParent()) {
+                Rect hit=new Rect();
+                p.getBoundsInScreen(hit);
+                if(hit.isEmpty() || hit.width()>screen.width()/3 || hit.height()>screen.height()/6
+                        || !CallPolicy.inDotTabSlot(hit.centerX(),hit.centerY(),screen.left,screen.top,screen.width(),screen.height())) break;
+                if(actionable(p) && !p.isSelected()) { matches.add(p); break; }
+            }
+        }
+        for(int i=0;i<node.getChildCount();i++) collectDotTab(node.getChild(i),screen,matches);
     }
 
     private boolean hasComposer(AccessibilityNodeInfo n) {
