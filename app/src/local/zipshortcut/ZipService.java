@@ -18,6 +18,7 @@ public class ZipService extends AccessibilityService {
     final Handler handler = new Handler(Looper.getMainLooper());
     boolean running;
     boolean wantsCall;
+    boolean composerConfirmed;
     long lastClick;
     long startedAt;
     long composerSeenAt;
@@ -42,6 +43,7 @@ public class ZipService extends AccessibilityService {
     void arm(boolean call,long started) {
         targetName=DotSettings.name(this);
         wantsCall=call;
+        composerConfirmed=false;
         startedAt=started;
         running=true; lastClick=0; lastAction=""; composerSeenAt=0; composerWindow=-1;
         android.util.Log.d("TalkToDot", "Navigation armed");
@@ -60,7 +62,9 @@ public class ZipService extends AccessibilityService {
         if (!getSystemService(PowerManager.class).isInteractive() || getSystemService(KeyguardManager.class).isKeyguardLocked()) { stop(); return; }
         if (!CallPolicy.validRequest(startedAt,SystemClock.elapsedRealtime())) {
             android.util.Log.d("TalkToDot", "Navigation deadline expired");
-            Toast.makeText(this,"Não consegui abrir ou ligar para o Dot com segurança. Use o botão do telefone no ChatGPT.",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,composerConfirmed
+                    ? "Abri a conversa, mas não identifiquei o botão de chamada. Use o telefone no topo."
+                    : "Não consegui confirmar a conversa do Dot. Abra pelo ChatGPT.",Toast.LENGTH_LONG).show();
             stop(); return;
         }
         AccessibilityNodeInfo root = getRootInActiveWindow();
@@ -75,6 +79,7 @@ public class ZipService extends AccessibilityService {
                 if (now-composerSeenAt>=150) {
                     android.util.Log.d("TalkToDot", "Navigation completed in " + (now-startedAt) + " ms");
                     if (!wantsCall) { stop(); return; }
+                    composerConfirmed=true;
                     AccessibilityNodeInfo call=uniqueCall(root);
                     if (call==null) { schedule(WATCHDOG_MS); return; }
                     stop();

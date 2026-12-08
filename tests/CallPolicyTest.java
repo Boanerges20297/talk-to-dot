@@ -18,6 +18,11 @@ public final class CallPolicyTest {
         check(!CallPolicy.matchesCall("Call somebody else","Bingo"));
         check(!CallPolicy.matchesCall("End call","Bingo"));
         check(!CallPolicy.matchesCall(null,"Bingo"));
-        System.out.println("15 verificações passaram.");
+        check(CallPolicy.matchesComposer("Envie uma mensagem para Bingo","Bingo"));
+        check(!CallPolicy.matchesComposer("Envie uma mensagem para Outro","Bingo"));
+        check(CallPolicy.matchesCall("Ligar para o Bingo","Bingo"));
+        check(CallPolicy.matchesCall("Iniciar chamada de voz","Bingo"));
+        check(!CallPolicy.matchesCall("Encerrar chamada de voz","Bingo"));
+        System.out.println("20 verificações passaram.");
     }
 }

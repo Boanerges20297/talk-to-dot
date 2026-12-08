@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.com.bingo.chamada" android:versionCode="7" android:versionName="0.1.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.com.bingo.chamada" android:versionCode="8" android:versionName="0.1.1">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
  <queries><package android:name="com.openai.chatgpt" /></queries>
  <application android:label="Bingo Chamada" android:icon="@drawable/icon_frog" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false">
