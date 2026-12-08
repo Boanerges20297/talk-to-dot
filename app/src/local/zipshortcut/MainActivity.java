@@ -33,6 +33,13 @@ public class MainActivity extends Activity {
         add(layout,"Só abrir meu Dot",() -> openDot(false));
         add(layout,"Escolher meu Dot",() -> startActivity(new Intent(this,SettingsActivity.class)));
         add(layout,"Abrir configurações de Acessibilidade",() -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        add(layout,"Copiar diagnóstico",() -> {
+            String report=getSharedPreferences("shortcut",0).getString("report","");
+            if(report.isEmpty()) { note("Ainda não há um teste registrado."); return; }
+            getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
+                    android.content.ClipData.newPlainText("Bingo Chamada",report));
+            note("Diagnóstico copiado. Não inclui mensagens.");
+        });
         setContentView(layout);
     }
 

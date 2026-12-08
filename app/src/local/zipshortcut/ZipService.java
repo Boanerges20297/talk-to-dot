@@ -20,6 +20,8 @@ public class ZipService extends AccessibilityService {
     boolean running;
     boolean wantsCall;
     boolean composerConfirmed;
+    boolean diagnosticCaptured;
+    String report="";
     long lastClick;
     long startedAt;
     long composerSeenAt;
@@ -45,6 +47,9 @@ public class ZipService extends AccessibilityService {
         targetName=DotSettings.name(this);
         wantsCall=call;
         composerConfirmed=false;
+        diagnosticCaptured=false;
+        report="";
+        saveReport("solicitado; aguardando janela do ChatGPT");
         startedAt=started;
         running=true; lastClick=0; lastAction=""; composerSeenAt=0; composerWindow=-1;
         android.util.Log.d("TalkToDot", "Navigation armed");
@@ -62,6 +67,7 @@ public class ZipService extends AccessibilityService {
         if (!running) return;
         if (!getSystemService(PowerManager.class).isInteractive() || getSystemService(KeyguardManager.class).isKeyguardLocked()) { stop(); return; }
         if (!CallPolicy.validRequest(startedAt,SystemClock.elapsedRealtime())) {
+            saveReport(report+" | expirou sem executar ação de chamada");
             android.util.Log.d("TalkToDot", "Navigation deadline expired");
             Toast.makeText(this,composerConfirmed
                     ? "Abri a conversa, mas não identifiquei o botão de chamada. Use o telefone no topo."
@@ -71,7 +77,9 @@ public class ZipService extends AccessibilityService {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root != null && root.getPackageName()!=null && "com.openai.chatgpt".contentEquals(root.getPackageName()) && root.refresh()) {
             boolean sidebar = find(root,"Scheduled",true)!=null || find(root,"Agendadas",true)!=null || find(root,"Agendado",true)!=null || find(root,"Agendamentos",true)!=null || find(root,"Tarefas agendadas",true)!=null;
-            if (!sidebar && hasComposer(root)) {
+            boolean editableComposer=hasComposer(root);
+            if(wantsCall && (!diagnosticCaptured || onDiagnosticFrame())) diagnose(root,editableComposer);
+            if (!sidebar && editableComposer) {
                 long now=SystemClock.elapsedRealtime();
                 if (composerWindow!=root.getWindowId() || composerSeenAt==0) {
                     composerWindow=root.getWindowId(); composerSeenAt=now;
@@ -88,10 +96,12 @@ public class ZipService extends AccessibilityService {
                     AccessibilityNodeInfo button=current!=null && current.getWindowId()==root.getWindowId()
                             && isCurrentChatGptWindow(current) && current.refresh() && hasComposer(current)
                             ? uniqueCall(current) : null;
-                    if (button==null || !button.refresh()
+                    boolean actuated=!(button==null || !button.refresh()
                             || !isCurrentChatGptWindow(button)
                             || getSystemService(KeyguardManager.class).isKeyguardLocked()
-                            || !button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                            || !button.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+                    saveReport(report+(actuated ? " | Android aceitou o clique" : " | clique não executado"));
+                    if(!actuated) {
                         Toast.makeText(this,"A chamada não foi iniciada. Use o botão do telefone no ChatGPT.",Toast.LENGTH_LONG).show();
                     }
                     return;
@@ -154,6 +164,64 @@ public class ZipService extends AccessibilityService {
                 return true;
             }
         return false;
+    }
+
+    private long lastDiagnosticAt;
+    private boolean onDiagnosticFrame() {
+        return SystemClock.elapsedRealtime()-lastDiagnosticAt>=350;
+    }
+
+    private void saveReport(String value) {
+        if(value.equals(report)) return;
+        report=value;
+        getSharedPreferences("shortcut",0).edit().putString("report","Bingo 0.1.4 | "+value).apply();
+    }
+
+    private void diagnose(AccessibilityNodeInfo root,boolean editable) {
+        lastDiagnosticAt=SystemClock.elapsedRealtime();
+        diagnosticCaptured=true;
+        Rect screen=new Rect();
+        root.getBoundsInScreen(screen);
+        Diagnostic data=new Diagnostic();
+        inspect(root,screen,data,0);
+        saveReport("ChatGPT aberto | editor="+(editable ? "confirmado" : "não confirmado")
+                +" | rótulo do editor="+data.composer+" | título="+data.title
+                +" | topo direito="+data.nodes+" | clicáveis="+data.clicks
+                +" | rótulos de chamada="+data.callNames+" | botão elegível="+(uniqueCall(root)!=null));
+    }
+
+    private static final class Diagnostic {
+        boolean composer,title;
+        int nodes,clicks,callNames,seen;
+    }
+
+    private void inspect(AccessibilityNodeInfo node,Rect screen,Diagnostic data,int depth) {
+        if(node==null || depth>55 || ++data.seen>1400) return;
+        if(node.isVisibleToUser()) {
+            Rect bounds=new Rect();
+            node.getBoundsInScreen(bounds);
+            if(!bounds.isEmpty()) {
+                int x=bounds.centerX(), y=bounds.centerY();
+                // Only booleans and counts leave the traversal; never keep text or screenshots.
+                if(y>=screen.top+screen.height()/2) {
+                    data.composer |= CallPolicy.matchesComposer(label(node.getHintText()),targetName)
+                            || CallPolicy.matchesComposer(label(node.getContentDescription()),targetName)
+                            || CallPolicy.matchesComposer(label(node.getText()),targetName);
+                }
+                if(y>=screen.top && y<screen.top+screen.height()/5
+                        && Math.abs(x-screen.centerX())<screen.width()/5) {
+                    data.title |= targetName.equals(label(node.getText())) || targetName.equals(label(node.getContentDescription()));
+                }
+                if(CallPolicy.inHeaderSlot(x,y,screen.left,screen.top,screen.width(),screen.height(),true)
+                        && bounds.width()<=screen.width()/4 && bounds.height()<=screen.height()/7) {
+                    data.nodes++;
+                    if(actionable(node)) data.clicks++;
+                    if(CallPolicy.matchesCall(label(node.getText()),targetName)
+                            || CallPolicy.matchesCall(label(node.getContentDescription()),targetName)) data.callNames++;
+                }
+            }
+        }
+        for(int j=0;j<node.getChildCount();j++) inspect(node.getChild(j),screen,data,depth+1);
     }
 
     private AccessibilityNodeInfo findDotTab(AccessibilityNodeInfo root) {
